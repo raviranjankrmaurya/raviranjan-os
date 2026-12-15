@@ -85,11 +85,11 @@ public class SecurityConfig {
                     "/api/education/**", "/api/achievements/**",
                     "/api/certifications/**", "/api/stories/**",
                     "/api/activity/**", "/api/dsa/**", "/api/profile/**",
-                    "/api/settings/**", "/v3/api-docs/**", "/swagger-ui/**",
+                    "/api/settings", "/api/settings/**", "/v3/api-docs/**", "/swagger-ui/**",
                     "/swagger-ui.html", "/actuator/health"
                 ).permitAll();
                 auth.requestMatchers(org.springframework.http.HttpMethod.POST,
-                    "/api/contact", "/api/ai/chat", "/api/ai/ask",
+                    "/api/contact", "/api/ai/chat", "/api/ai/ask", "/api/analytics/track",
                     "/api/integrations/webhook/github"
                 ).permitAll();
 
