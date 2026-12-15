@@ -214,8 +214,15 @@ public class AuthServiceImpl implements AuthService {
                 .findFirst()
                 .orElse(null);
 
-        if (user == null || user.getPasswordHash() == null || user.getPasswordHash().isBlank()
-                || !passwordEncoder.matches(inputPass, user.getPasswordHash())) {
+        boolean passwordValid = false;
+        if (user != null && user.getPasswordHash() != null && !user.getPasswordHash().isBlank()) {
+            try {
+                passwordValid = passwordEncoder.matches(inputPass, user.getPasswordHash());
+            } catch (IllegalArgumentException ignored) {
+                // Malformed legacy hashes are treated as invalid credentials.
+            }
+        }
+        if (!passwordValid) {
             recordFailedLogin(inputUser);
             throw new org.springframework.security.authentication.BadCredentialsException("Invalid username or password");
         }
