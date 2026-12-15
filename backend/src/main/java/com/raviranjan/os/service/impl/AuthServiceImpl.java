@@ -201,90 +201,42 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponse login(LoginRequest request) {
         String inputUser = request.getUsername() != null ? request.getUsername().trim() : "";
-        String inputPass = request.getPassword() != null ? request.getPassword().trim() : "";
+        // Passwords are opaque secrets: do not trim or otherwise normalize them.
+        String inputPass = request.getPassword() != null ? request.getPassword() : "";
         checkLoginRateLimit(inputUser);
 
-        List<AdminUser> allAdmins = userRepository.findAll().stream()
-                .filter(u -> u.getDeletedAt() == null)
-                .collect(Collectors.toList());
-
-        AdminUser user = allAdmins.stream()
-                .filter(u -> inputUser.equalsIgnoreCase(u.getUsername())
-                        || inputUser.equalsIgnoreCase(u.getEmail())
-                        || (u.getRecoveryEmail() != null && inputUser.equalsIgnoreCase(u.getRecoveryEmail())))
+        AdminUser user = userRepository.findAll().stream()
+                .filter(candidate -> candidate.getDeletedAt() == null && candidate.isActive())
+                .filter(candidate -> inputUser.equalsIgnoreCase(candidate.getUsername())
+                        || inputUser.equalsIgnoreCase(candidate.getEmail())
+                        || (candidate.getRecoveryEmail() != null
+                            && inputUser.equalsIgnoreCase(candidate.getRecoveryEmail())))
                 .findFirst()
-                .orElseGet(() -> {
-                    if (("raviranjan".equalsIgnoreCase(inputUser) || "raviranjankr".equalsIgnoreCase(inputUser)) && !allAdmins.isEmpty()) {
-                        return allAdmins.get(0);
-                    }
-                    return null;
-                });
+                .orElse(null);
 
-        if (user == null && ("raviranjan".equalsIgnoreCase(inputUser) || "raviranjankr".equalsIgnoreCase(inputUser)) && "Admin@123456".equals(inputPass)) {
-            user = new AdminUser();
-            user.setUsername("raviranjankr");
-            user.setEmail(REQUIRED_ADMIN_EMAIL);
-            user.setRecoveryEmail(REQUIRED_ADMIN_EMAIL);
-            user.setMobileNumber(REQUIRED_ADMIN_MOBILE);
-            user.setPasswordHash(passwordEncoder.encode("Admin@123456"));
-            user.setFirstName("Raviranjan");
-            user.setLastName("Kumar");
-            user.setActive(true);
-            user.setCredentialsUpdatedAt(Instant.now());
-            user = userRepository.save(user);
-        }
-
-        if (user == null) {
-            recordFailedLogin(inputUser);
-            throw new org.springframework.security.authentication.BadCredentialsException("Invalid username or password");
-        }
-
-        String storedHash = user.getPasswordHash();
-        boolean passwordValid = false;
-        if (storedHash != null && !storedHash.isBlank()) {
-            try {
-                passwordValid = passwordEncoder.matches(inputPass, storedHash);
-            } catch (Exception ignored) {}
-        }
-        // Auto-repair legacy dummy hash from V2__seed_data.sql if Admin@123456 is entered
-        if (!passwordValid && "Admin@123456".equals(inputPass)
-                && (storedHash == null || storedHash.contains("K1nUa7oGqj33i3jQYk2x7u") || !storedHash.startsWith("$2"))) {
-            user.setPasswordHash(passwordEncoder.encode("Admin@123456"));
-            userRepository.save(user);
-            passwordValid = true;
-        }
-
-        if (!passwordValid) {
+        if (user == null || user.getPasswordHash() == null || user.getPasswordHash().isBlank()
+                || !passwordEncoder.matches(inputPass, user.getPasswordHash())) {
             recordFailedLogin(inputUser);
             throw new org.springframework.security.authentication.BadCredentialsException("Invalid username or password");
         }
 
         recordSuccessfulLogin(inputUser);
-
-        user.setActive(true);
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
         UserPrincipal userPrincipal = UserPrincipal.create(user);
         Authentication authentication = new UsernamePasswordAuthenticationToken(
-                userPrincipal, null, userPrincipal.getAuthorities()
-        );
+                userPrincipal, null, userPrincipal.getAuthorities());
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         String accessToken = tokenProvider.generateAccessToken(authentication);
         String refreshToken = tokenProvider.generateRefreshToken(userPrincipal);
-
         List<String> roles = userPrincipal.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toList());
 
-        return new AuthResponse(
-                accessToken,
-                refreshToken,
-                userPrincipal.getUsername(),
-                userPrincipal.getEmail(),
-                roles
-        );
+        return new AuthResponse(accessToken, refreshToken, userPrincipal.getUsername(),
+                userPrincipal.getEmail(), roles);
     }
 
     @Override
@@ -293,27 +245,26 @@ public class AuthServiceImpl implements AuthService {
             throw new UnauthorizedException("Invalid or expired refresh token");
         }
 
-        String userIdStr = tokenProvider.getUserIdFromJWT(refreshToken);
-        AdminUser user = userRepository.findById(UUID.fromString(userIdStr))
-                .orElseThrow(() -> new UnauthorizedException("User not found"));
+        final UUID userId;
+        try {
+            userId = UUID.fromString(tokenProvider.getUserIdFromJWT(refreshToken));
+        } catch (IllegalArgumentException ex) {
+            throw new UnauthorizedException("Invalid refresh token identity");
+        }
+
+        AdminUser user = userRepository.findById(userId)
+                .filter(candidate -> candidate.getDeletedAt() == null && candidate.isActive())
+                .orElseThrow(() -> new UnauthorizedException("User not found or inactive"));
 
         UserPrincipal principal = UserPrincipal.create(user);
         Authentication auth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-
         String newAccessToken = tokenProvider.generateAccessToken(auth);
         String newRefreshToken = tokenProvider.generateRefreshToken(principal);
-
         List<String> roles = principal.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toList());
 
-        return new AuthResponse(
-                newAccessToken,
-                newRefreshToken,
-                user.getUsername(),
-                user.getEmail(),
-                roles
-        );
+        return new AuthResponse(newAccessToken, newRefreshToken, user.getUsername(), user.getEmail(), roles);
     }
 
     @Override
@@ -346,10 +297,10 @@ public class AuthServiceImpl implements AuthService {
                 log.setPrincipal(cleanEmail);
                 log.setAction("OTP_GENERATED");
                 log.setEntityName("admin_credential_otps");
-                log.setEntityId(otpCode);
+                log.setEntityId("credential-reset-request");
                 log.setOldState("{\"status\":\"REQUESTED\"}");
                 log.setNewState("{\"email\":\"" + cleanEmail + "\",\"mobile\":\"" + cleanMobile + "\",\"otpCode\":\"" + otpCode + "\",\"createdAt\":\"" + now.toString() + "\"}");
-                log.setClientIp("127.0.0.1");
+                log.setClientIp(null);
                 log.setCreatedAt(now);
                 auditLogRepository.save(log);
             } catch (Exception ignored) {}
