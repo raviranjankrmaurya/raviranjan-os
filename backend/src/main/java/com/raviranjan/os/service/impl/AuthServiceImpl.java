@@ -152,13 +152,9 @@ public class AuthServiceImpl implements AuthService {
         String inputPass = request.getPassword() != null ? request.getPassword() : "";
         checkLoginRateLimit(inputUser);
 
-        AdminUser user = userRepository.findAll().stream()
-                .filter(candidate -> candidate.getDeletedAt() == null && candidate.isActive())
-                .filter(candidate -> inputUser.equalsIgnoreCase(candidate.getUsername())
-                        || inputUser.equalsIgnoreCase(candidate.getEmail())
-                        || (candidate.getRecoveryEmail() != null
-                            && inputUser.equalsIgnoreCase(candidate.getRecoveryEmail())))
-                .findFirst()
+        AdminUser user = userRepository.findByUsernameAndDeletedAtIsNull(inputUser)
+                .or(() -> userRepository.findByEmailAndDeletedAtIsNull(inputUser))
+                .filter(AdminUser::isActive)
                 .orElse(null);
 
         boolean passwordValid = false;
