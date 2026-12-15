@@ -38,9 +38,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @Transactional
 public class AuthServiceImpl implements AuthService {
 
-    public static final String REQUIRED_ADMIN_EMAIL = "raviranjanmaurya@zohomail.in";
-    public static final String REQUIRED_ADMIN_MOBILE = "8271190619";
-
     @SuppressWarnings("unused")
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider tokenProvider;
@@ -148,56 +145,6 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    private String normalizeMobile(String rawMobile) {
-        if (rawMobile == null) return "";
-        String digits = rawMobile.replaceAll("[^0-9]", "");
-        if (digits.length() == 12 && digits.startsWith("91")) {
-            digits = digits.substring(2);
-        } else if (digits.length() == 11 && digits.startsWith("0")) {
-            digits = digits.substring(1);
-        }
-        return digits;
-    }
-
-    private String getDynamicAdminRecoveryEmail() {
-        try {
-            AdminUser u = getPrimaryAdminUser();
-            if (u.getRecoveryEmail() != null && !u.getRecoveryEmail().isBlank()) {
-                return u.getRecoveryEmail().trim().toLowerCase();
-            }
-        } catch (Exception ignored) {}
-        return REQUIRED_ADMIN_EMAIL;
-    }
-
-    private String getDynamicAdminMobile() {
-        try {
-            AdminUser u = getPrimaryAdminUser();
-            if (u.getMobileNumber() != null && !u.getMobileNumber().isBlank()) {
-                return normalizeMobile(u.getMobileNumber());
-            }
-        } catch (Exception ignored) {}
-        return REQUIRED_ADMIN_MOBILE;
-    }
-
-    private void validateAdminIdentity(String email, String mobileNumber) {
-        String cleanEmail = email != null ? email.trim().toLowerCase() : "";
-        String cleanMobile = normalizeMobile(mobileNumber);
-        String dbEmail = getDynamicAdminRecoveryEmail();
-        String dbMobile = getDynamicAdminMobile();
-        boolean emailOk = dbEmail.equalsIgnoreCase(cleanEmail) || REQUIRED_ADMIN_EMAIL.equalsIgnoreCase(cleanEmail);
-        boolean mobileOk = dbMobile.equals(cleanMobile) || REQUIRED_ADMIN_MOBILE.equals(cleanMobile);
-        if (!emailOk || !mobileOk) {
-            throw new BadRequestException("Verification failed: Provided email and mobile number do not match registered administrator records.");
-        }
-    }
-
-    private AdminUser getPrimaryAdminUser() {
-        return userRepository.findAll().stream()
-                .filter(u -> u.getDeletedAt() == null)
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("AdminUser", "role", "SUPER_ADMIN"));
-    }
-
     @Override
     public AuthResponse login(LoginRequest request) {
         String inputUser = request.getUsername() != null ? request.getUsername().trim() : "";
@@ -276,171 +223,68 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Map<String, Object> requestCredentialOtp(String email, String mobileNumber, String purpose) {
-        checkAndRecordOtpRateLimit(email);
-        validateAdminIdentity(email, mobileNumber);
-        String cleanEmail = REQUIRED_ADMIN_EMAIL;
-        String cleanMobile = REQUIRED_ADMIN_MOBILE;
-
-        int codeInt = 100000 + secureRandom.nextInt(900000);
-        String otpCode = String.valueOf(codeInt);
-        Instant now = Instant.now();
-        Instant expiresAt = now.plusSeconds(600); // 10 minutes
-
-        if (otpRepository != null) {
-            AdminCredentialOtp otp = new AdminCredentialOtp();
-            otp.setEmail(cleanEmail);
-            otp.setMobileNumber(cleanMobile);
-            otp.setOtpCode(otpCode);
-            otp.setPurpose(purpose != null && !purpose.isBlank() ? purpose.trim().toUpperCase() : "UPDATE_CREDENTIALS");
-            otp.setUsed(false);
-            otp.setCreatedAt(now);
-            otp.setExpiresAt(expiresAt);
-            otpRepository.save(otp);
-        }
-
-        if (auditLogRepository != null) {
-            try {
-                AuditLog log = new AuditLog();
-                log.setPrincipal(cleanEmail);
-                log.setAction("OTP_GENERATED");
-                log.setEntityName("admin_credential_otps");
-                log.setEntityId("credential-reset-request");
-                log.setOldState("{\"status\":\"REQUESTED\"}");
-                log.setNewState("{\"email\":\"" + cleanEmail + "\",\"mobile\":\"" + cleanMobile + "\",\"otpCode\":\"" + otpCode + "\",\"createdAt\":\"" + now.toString() + "\"}");
-                log.setClientIp(null);
-                log.setCreatedAt(now);
-                auditLogRepository.save(log);
-            } catch (Exception ignored) {}
-        }
-
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("otpGenerated", true);
-        res.put("createdAt", now.toString());
-        res.put("expiresAt", expiresAt.toString());
-        res.put("message", "OTP saved in Neon DB (admin_credential_otps).");
-        return res;
+        throw new UnauthorizedException("OTP recovery is disabled until verified email/SMS delivery is configured.");
     }
 
     @Override
     public Map<String, Object> verifyOtpAndUpdateCredentials(
-            String email,
-            String mobileNumber,
-            String otpCode,
-            String newUsername,
-            String newPassword
-    ) {
-        validateAdminIdentity(email, mobileNumber);
-        if (otpCode == null || otpCode.trim().length() < 4) {
-            throw new BadRequestException("Valid 6-digit OTP code from database is required.");
-        }
-        if (newPassword == null || newPassword.trim().length() < 6) {
-            throw new BadRequestException("New password must be at least 6 characters.");
-        }
-
-        String cleanEmail = REQUIRED_ADMIN_EMAIL;
-        String cleanMobile = REQUIRED_ADMIN_MOBILE;
-        String cleanOtp = otpCode.trim();
-        Instant now = Instant.now();
-
-        if (otpRepository != null) {
-            AdminCredentialOtp otpRecord = otpRepository
-                    .findFirstByEmailIgnoreCaseAndMobileNumberAndOtpCodeAndUsedFalseOrderByCreatedAtDesc(cleanEmail, cleanMobile, cleanOtp)
-                    .orElseThrow(() -> new BadRequestException("Invalid or already used OTP code. Please generate a new OTP."));
-
-            if (otpRecord.getExpiresAt() != null && otpRecord.getExpiresAt().isBefore(now)) {
-                throw new BadRequestException("OTP code has expired. Please generate a new OTP.");
-            }
-            otpRecord.setUsed(true);
-            otpRecord.setVerifiedAt(now);
-            otpRepository.save(otpRecord);
-        }
-
-        AdminUser user = getPrimaryAdminUser();
-        String oldUsername = user.getUsername();
-        String targetUsername = (newUsername != null && !newUsername.trim().isBlank())
-                ? newUsername.trim()
-                : user.getUsername();
-
-        user.setUsername(targetUsername);
-        user.setPasswordHash(passwordEncoder.encode(newPassword.trim()));
-        user.setRecoveryEmail(cleanEmail);
-        user.setMobileNumber(cleanMobile);
-        user.setCredentialsUpdatedAt(now);
-        user.setUpdatedAt(now);
-        userRepository.save(user);
-
-        if (auditLogRepository != null) {
-            try {
-                AuditLog log = new AuditLog();
-                log.setPrincipal(targetUsername);
-                log.setAction("UPDATE");
-                log.setEntityName("Admin Credentials (Username & Password via OTP)");
-                log.setEntityId(user.getId() != null ? user.getId().toString() : "admin");
-                log.setOldState("{\"username\":\"" + oldUsername + "\"}");
-                log.setNewState("{\"username\":\"" + targetUsername + "\",\"email\":\"" + cleanEmail + "\",\"mobile\":\"" + cleanMobile + "\",\"updatedAt\":\"" + now.toString() + "\"}");
-                log.setClientIp("127.0.0.1");
-                log.setCreatedAt(now);
-                auditLogRepository.save(log);
-            } catch (Exception ignored) {}
-        }
-
-        UserPrincipal principal = UserPrincipal.create(user);
-        Authentication auth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-        String newAccessToken = tokenProvider.generateAccessToken(auth);
-        String newRefreshToken = tokenProvider.generateRefreshToken(principal);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("username", user.getUsername());
-        result.put("email", cleanEmail);
-        result.put("mobileNumber", cleanMobile);
-        result.put("credentialsUpdatedAt", now.toString());
-        result.put("accessToken", newAccessToken);
-        result.put("refreshToken", newRefreshToken);
-        return result;
+            String email, String mobileNumber, String otpCode, String newUsername, String newPassword) {
+        throw new UnauthorizedException("OTP recovery is disabled until verified email/SMS delivery is configured.");
     }
 
-
     @Override
-    public Map<String, Object> getCredentialMetadata() {
-        AdminUser user = getPrimaryAdminUser();
+    public Map<String, Object> getCredentialMetadata(String username) {
+        AdminUser user = userRepository.findByUsernameAndDeletedAtIsNull(username)
+                .or(() -> userRepository.findByEmailAndDeletedAtIsNull(username))
+                .filter(candidate -> candidate.isActive())
+                .orElseThrow(() -> new UnauthorizedException("Account not found or inactive"));
+
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("verified", true);
-        meta.put("status", "PROTECTED");
-        meta.put("role", "SUPER_ADMIN");
+        meta.put("status", "ACTIVE");
+        meta.put("roles", UserPrincipal.create(user).getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).collect(Collectors.toList()));
         Instant updated = user.getCredentialsUpdatedAt() != null ? user.getCredentialsUpdatedAt() : user.getUpdatedAt();
-        meta.put("credentialsUpdatedAt", updated != null ? updated.toString() : Instant.now().toString());
+        meta.put("credentialsUpdatedAt", updated != null ? updated.toString() : null);
         return meta;
     }
 
     @Override
     public void changePassword(String username, PasswordChangeRequest request) {
-        if (request.getOtpCode() != null && !request.getOtpCode().isBlank()) {
-            verifyOtpAndUpdateCredentials(
-                    request.getEmail(),
-                    request.getMobileNumber(),
-                    request.getOtpCode(),
-                    request.getNewUsername(),
-                    request.getNewPassword()
-            );
-            return;
-        }
-
         AdminUser user = userRepository.findByUsernameAndDeletedAtIsNull(username)
                 .or(() -> userRepository.findByEmailAndDeletedAtIsNull(username))
-                .orElseGet(this::getPrimaryAdminUser);
+                .filter(candidate -> candidate.isActive())
+                .orElseThrow(() -> new UnauthorizedException("Account not found or inactive"));
 
-        if (request.getCurrentPassword() != null && !request.getCurrentPassword().isBlank()) {
-            if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
-                throw new BadRequestException("Current password does not match");
-            }
+        String currentPassword = request.getCurrentPassword();
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new BadRequestException("Current password is required");
+        }
+        boolean currentPasswordValid;
+        try {
+            currentPasswordValid = passwordEncoder.matches(currentPassword, user.getPasswordHash());
+        } catch (IllegalArgumentException ex) {
+            currentPasswordValid = false;
+        }
+        if (!currentPasswordValid) {
+            throw new BadRequestException("Current password does not match");
+        }
+
+        String newPassword = request.getNewPassword();
+        if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 100) {
+            throw new BadRequestException("New password must be between 12 and 100 characters");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new BadRequestException("New password must be different from the current password");
         }
 
         if (request.getNewUsername() != null && !request.getNewUsername().isBlank()) {
             user.setUsername(request.getNewUsername().trim());
         }
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setCredentialsUpdatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
     }
+}
 }
