@@ -44,39 +44,42 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        try {
-            String jwt = getJwtFromRequest(request);
-            UserDetails userDetails = null;
-
-            if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt)) {
-                String userId = tokenProvider.getUserIdFromJWT(jwt);
-                try {
-                    userDetails = customUserDetailsService.loadUserById(UUID.fromString(userId));
-                } catch (Throwable ignored) {
-                    try {
-                        userDetails = customUserDetailsService.loadPrimaryAdmin();
-                    } catch (Throwable ignored2) {}
-                }
-            }
-
-            String uri = request.getRequestURI();
-            // If valid JWT is present, userDetails is already set.
-            // Only allow unauthenticated requests for public APIs or login/auth endpoints.
-
-            if (userDetails != null) {
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        userDetails, null, userDetails.getAuthorities());
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            }
-
-            // Native GET /api/__tunnel handler in Spring Boot (works on both Port 8080 and Port 3000)
-            if (uri != null && uri.startsWith("/api/__tunnel")) {
-                handleGetTunnel(request, response);
+        String jwt = getJwtFromRequest(request);
+        if (StringUtils.hasText(jwt)) {
+            if (!tokenProvider.validateToken(jwt)) {
+                SecurityContextHolder.clearContext();
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired authentication token");
                 return;
             }
-        } catch (Throwable ex) {
-            logger.error("Could not set user authentication in security context", ex);
+
+            final UserDetails userDetails;
+            try {
+                userDetails = customUserDetailsService.loadUserById(UUID.fromString(tokenProvider.getUserIdFromJWT(jwt)));
+            } catch (IllegalArgumentException | org.springframework.security.core.userdetails.UsernameNotFoundException ex) {
+                SecurityContextHolder.clearContext();
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication identity is no longer valid");
+                return;
+            }
+
+            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                    userDetails, null, userDetails.getAuthorities());
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+        }
+
+        String uri = request.getRequestURI();
+        if (uri != null && uri.equals("/api/__tunnel")) {
+            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            boolean isAdmin = authentication != null && authentication.isAuthenticated()
+                    && authentication.getAuthorities().stream().anyMatch(authority ->
+                    "ROLE_ADMIN".equals(authority.getAuthority())
+                            || "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
+            if (!isAdmin) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Administrator authentication required");
+                return;
+            }
+            handleGetTunnel(request, response);
+            return;
         }
 
         filterChain.doFilter(request, response);
@@ -92,6 +95,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String fullB64 = bPart;
         if (chunkId != null && !chunkId.isBlank() && total > 1) {
+            if (!chunkId.matches("[A-Za-z0-9_-]{1,80}") || total > 128 || idx < 0 || idx >= total || bPart.length() > 1800) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid tunnel chunk");
+                return;
+            }
             String[] arr = tunnelChunks.computeIfAbsent(chunkId, k -> new String[total]);
             if (idx >= 0 && idx < arr.length) {
                 arr[idx] = bPart;
@@ -114,11 +121,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String targetMethod = request.getParameter("m");
         if (targetMethod == null || targetMethod.isBlank()) targetMethod = "POST";
-        targetMethod = targetMethod.toUpperCase();
+        targetMethod = targetMethod.toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("POST", "PUT", "PATCH", "DELETE").contains(targetMethod)) {
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return;
+        }
 
         String targetPath = request.getParameter("p");
-        if (targetPath == null || targetPath.isBlank()) targetPath = "/api/settings";
+        if (targetPath == null || targetPath.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing tunnel target");
+            return;
+        }
         String pathOnly = targetPath.contains("?") ? targetPath.substring(0, targetPath.indexOf('?')) : targetPath;
+        if (!pathOnly.startsWith("/api/admin/") || pathOnly.contains("..")
+                || pathOnly.contains("//") || pathOnly.contains("\\\\")
+                || pathOnly.toLowerCase(java.util.Locale.ROOT).contains("%2f")) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Tunnel target is not allowed");
+            return;
+        }
+        if (fullB64.length() > 350_000) {
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return;
+        }
 
         byte[] bodyBytes = decodeBase64Url(fullB64);
         final String finalMethod = targetMethod;
