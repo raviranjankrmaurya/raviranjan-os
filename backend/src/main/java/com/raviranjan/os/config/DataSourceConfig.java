@@ -30,6 +30,9 @@ public class DataSourceConfig {
     private static final String DEFAULT_FALLBACK_URL =
             "jdbc:postgresql://postgres:5432/raviranjan_os?stringtype=unspecified";
 
+    @Value("${app.database.allow-local-fallback:false}")
+    private boolean allowLocalFallback;
+
     @Value("${NEON_DB_URL:}")
     private String neonDbUrl;
 
@@ -110,19 +113,23 @@ public class DataSourceConfig {
             return buildHikari(parsed.jdbcUrl, parsed.username, parsed.password);
         }
 
-        // If custom URL failed, try DEFAULT_FALLBACK_URL
-        if (!rawUrl.equals(DEFAULT_FALLBACK_URL)) {
-            ParsedJdbc fallbackNeon = parseJdbcUrlAndCredentials(DEFAULT_FALLBACK_URL, "", "");
-            if (canConnect(fallbackNeon.jdbcUrl, fallbackNeon.username, fallbackNeon.password)) {
-                log.info("[Raviranjan.OS DB] Connected to primary Neon Cloud PostgreSQL instance.");
-                return buildHikari(fallbackNeon.jdbcUrl, fallbackNeon.username, fallbackNeon.password);
+        if (allowLocalFallback) {
+            // Local Docker fallback is permitted only in the explicit dev profile.
+            if (!rawUrl.equals(DEFAULT_FALLBACK_URL)) {
+                ParsedJdbc fallbackLocal = parseJdbcUrlAndCredentials(DEFAULT_FALLBACK_URL, "postgres", "postgrespassword");
+                if (canConnect(fallbackLocal.jdbcUrl, fallbackLocal.username, fallbackLocal.password)) {
+                    log.warn("[Raviranjan.OS DB] Configured database unavailable; using local development PostgreSQL.");
+                    return buildHikari(fallbackLocal.jdbcUrl, fallbackLocal.username, fallbackLocal.password);
+                }
             }
+
+            String localUrl = "jdbc:postgresql://postgres:5432/raviranjan_os?stringtype=unspecified";
+            log.warn("[Raviranjan.OS DB] Local development fallback selected: {}", localUrl);
+            return buildHikari(localUrl, "postgres", "postgrespassword");
         }
 
-        // Final safety fallback to local Docker PostgreSQL so container never crashes
-        String localUrl = "jdbc:postgresql://postgres:5432/raviranjan_os?stringtype=unspecified";
-        log.warn("[Raviranjan.OS DB] Neon DB unreachable, falling back to local PostgreSQL container: {}", localUrl);
-        return buildHikari(localUrl, "postgres", "postgrespassword");
+        throw new IllegalStateException(
+                "Unable to connect to the configured PostgreSQL database. Local fallback is disabled outside development.");
     }
 
     private HikariDataSource buildHikari(String jdbcUrl, String username, String password) {
@@ -140,7 +147,7 @@ public class DataSourceConfig {
         config.setConnectionTimeout(20000);
         config.setIdleTimeout(300000);
         config.setMaxLifetime(900000);
-        config.setInitializationFailTimeout(-1);
+        config.setInitializationFailTimeout(10000);
         return new HikariDataSource(config);
     }
 
