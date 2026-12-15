@@ -19,29 +19,28 @@ public class UserPrincipal implements UserDetails {
     private final boolean active;
     private final Collection<? extends GrantedAuthority> authorities;
 
-    public UserPrincipal(UUID id, String username, String email, String password, boolean active, Collection<? extends GrantedAuthority> authorities) {
+    public UserPrincipal(UUID id, String username, String email, String password, boolean active,
+                         Collection<? extends GrantedAuthority> authorities) {
         this.id = id;
         this.username = username;
         this.email = email;
         this.password = password;
         this.active = active;
-        this.authorities = authorities;
+        this.authorities = Set.copyOf(authorities);
     }
 
     public static UserPrincipal create(AdminUser user) {
         Set<GrantedAuthority> authorities = new HashSet<>();
-        authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
-        authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
-
         if (user.getRoles() != null) {
             user.getRoles().forEach(role -> {
-                if (role != null && role.getName() != null && !role.getName().isBlank()) {
-                    String rName = role.getName().trim();
-                    authorities.add(new SimpleGrantedAuthority(rName));
-                    if (!rName.startsWith("ROLE_")) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_" + rName));
-                    }
+                if (role == null || role.getName() == null || role.getName().isBlank()) {
+                    return;
                 }
+                String roleName = role.getName().trim().toUpperCase(java.util.Locale.ROOT);
+                if (roleName.startsWith("ROLE_")) {
+                    roleName = roleName.substring(5);
+                }
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + roleName));
             });
         }
 
