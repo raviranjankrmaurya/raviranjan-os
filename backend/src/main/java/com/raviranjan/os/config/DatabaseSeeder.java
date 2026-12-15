@@ -317,8 +317,21 @@ public class DatabaseSeeder implements CommandLineRunner {
             return roleRepository.save(role);
         });
 
+        List<AdminUser> accounts = adminUserRepository.findAll();
+        for (AdminUser account : accounts) {
+            if ("10000000-0000-0000-0000-000000000001".equals(
+                    account.getId() != null ? account.getId().toString() : "")
+                    && "raviranjan".equalsIgnoreCase(account.getUsername())
+                    && "admin@raviranjan.dev".equalsIgnoreCase(account.getEmail())
+                    && "$2a$12$K1nUa7oGqj33i3jQYk2x7uF0PjK9.p1F7m0B4a1m2h7N8q0g2p4qC".equals(account.getPasswordHash())) {
+                account.setActive(false);
+                adminUserRepository.save(account);
+                log.warn("[DatabaseSeeder] Disabled the unchanged legacy seeded administrator account; configure a new bootstrap account.");
+            }
+        }
+
         boolean hasActiveAccount = adminUserRepository.findAll().stream()
-                .anyMatch(user -> user.getDeletedAt() == null);
+                .anyMatch(user -> user.getDeletedAt() == null && user.isActive());
         if (hasActiveAccount) {
             // Never reactivate users, reset passwords, or silently grant elevated roles at startup.
             return;
