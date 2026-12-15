@@ -189,6 +189,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             "ALTER TABLE ai_query_logs ADD COLUMN IF NOT EXISTS user_agent VARCHAR(500)",
             "UPDATE ai_query_logs SET browser_hash = 'bh-' || SUBSTRING(MD5(COALESCE(client_ip, '127.0.0.1') || COALESCE(user_agent, 'client')), 1, 10) WHERE browser_hash IS NULL OR browser_hash = '' OR browser_hash = '#session'",
             "CREATE TABLE IF NOT EXISTS site_settings (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), setting_key VARCHAR(100) NOT NULL UNIQUE, setting_value TEXT NOT NULL, setting_group VARCHAR(50) NOT NULL DEFAULT 'GENERAL', is_public BOOLEAN NOT NULL DEFAULT FALSE, description TEXT, created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW())",
+            "ALTER TABLE site_settings ALTER COLUMN is_public SET DEFAULT FALSE",
             "ALTER TABLE audit_logs ALTER COLUMN old_state TYPE TEXT USING old_state::TEXT",
             "ALTER TABLE audit_logs ALTER COLUMN new_state TYPE TEXT USING new_state::TEXT",
             "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS country VARCHAR(100)",
