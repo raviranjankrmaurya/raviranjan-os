@@ -8,7 +8,7 @@ spring:
   application:
     name: raviranjan-os-backend
   profiles:
-    active: dev
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   threads:
     virtual:
       enabled: true
@@ -16,20 +16,20 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/raviranjan_os}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:postgrespassword}
+    password: ${SPRING_DATASOURCE_PASSWORD:change-me-local-only}
     driver-class-name: org.postgresql.Driver
 
   jpa:
-    open-in-view: true
+    open-in-view: false
     hibernate:
-      ddl-auto: ${HIBERNATE_DDL_AUTO:update}
+      ddl-auto: ${HIBERNATE_DDL_AUTO:validate}
     properties:
       hibernate:
         format_sql: true
         show_sql: false
 
   flyway:
-    enabled: false
+    enabled: ${SPRING_FLYWAY_ENABLED:false}
 
   data:
     redis:
@@ -46,17 +46,16 @@ spring:
   cache:
     type: simple
 
-# App Configuration
 app:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8080}
     proxy:
-      trust-internal-proxies: ${TRUST_INTERNAL_PROXIES:true}
+      trust-internal-proxies: ${TRUST_INTERNAL_PROXIES:false}
       trusted-ips: ${TRUSTED_PROXY_IPS:}
     geoip:
       external-enabled: ${GEOIP_EXTERNAL_ENABLED:false}
@@ -68,10 +67,10 @@ app:
   integrations:
     github:
       api-token: ${GITHUB_API_TOKEN:}
-      username: ${GITHUB_USERNAME:raviranjankrmaurya}
+      username: ${GITHUB_USERNAME:}
     leetcode:
-      username: ${LEETCODE_USERNAME:raviranjanmaurya}
+      username: ${LEETCODE_USERNAME:}
     gfg:
-      username: ${GFG_USERNAME:raviranjankrmaurya}
+      username: ${GFG_USERNAME:}
     ai:
       gemini-api-key: ${GEMINI_API_KEY:}
