@@ -8,3 +8,8 @@ spring:
 app:
   database:
     allow-local-fallback: true
+  seed:
+    demo-content: true
+  integrations:
+    startup-sync:
+      enabled: true
