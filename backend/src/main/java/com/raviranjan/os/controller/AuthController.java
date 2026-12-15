@@ -94,4 +94,5 @@ public class AuthController {
         }
         authService.changePassword(principal.getName(), request);
         return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata()));
-    }}
+    }
+}
