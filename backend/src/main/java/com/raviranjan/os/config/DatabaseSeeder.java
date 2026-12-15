@@ -319,14 +319,25 @@ public class DatabaseSeeder implements CommandLineRunner {
 
         List<AdminUser> accounts = adminUserRepository.findAll();
         for (AdminUser account : accounts) {
-            if ("10000000-0000-0000-0000-000000000001".equals(
+            boolean unchangedSeedAccount = "10000000-0000-0000-0000-000000000001".equals(
                     account.getId() != null ? account.getId().toString() : "")
                     && "raviranjan".equalsIgnoreCase(account.getUsername())
                     && "admin@raviranjan.dev".equalsIgnoreCase(account.getEmail())
-                    && "$2a$12$K1nUa7oGqj33i3jQYk2x7uF0PjK9.p1F7m0B4a1m2h7N8q0g2p4qC".equals(account.getPasswordHash())) {
+                    && "$2a$12$K1nUa7oGqj33i3jQYk2x7uF0PjK9.p1F7m0B4a1m2h7N8q0g2p4qC".equals(account.getPasswordHash());
+
+            boolean knownDefaultPassword = false;
+            if (account.getPasswordHash() != null && !account.getPasswordHash().isBlank()) {
+                try {
+                    knownDefaultPassword = passwordEncoder.matches("Admin@123456", account.getPasswordHash());
+                } catch (IllegalArgumentException ignored) {
+                    // Invalid legacy hashes are not treated as valid credentials.
+                }
+            }
+
+            if (unchangedSeedAccount || knownDefaultPassword) {
                 account.setActive(false);
                 adminUserRepository.save(account);
-                log.warn("[DatabaseSeeder] Disabled the unchanged legacy seeded administrator account; configure a new bootstrap account.");
+                log.warn("[DatabaseSeeder] Disabled an account still using a published default credential; configure a new bootstrap account.");
             }
         }
 
