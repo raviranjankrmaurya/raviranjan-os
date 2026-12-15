@@ -25,6 +25,15 @@ public class DatabaseSeeder implements CommandLineRunner {
     @org.springframework.beans.factory.annotation.Value("${app.seed.demo-content:true}")
     private boolean seedDemoContent;
 
+    @org.springframework.beans.factory.annotation.Value("${app.bootstrap.admin.username:}")
+    private String bootstrapAdminUsername;
+
+    @org.springframework.beans.factory.annotation.Value("${app.bootstrap.admin.email:}")
+    private String bootstrapAdminEmail;
+
+    @org.springframework.beans.factory.annotation.Value("${app.bootstrap.admin.password:}")
+    private String bootstrapAdminPassword;
+
     private static final Logger log = LoggerFactory.getLogger(DatabaseSeeder.class);
 
     private final RoleRepository roleRepository;
@@ -202,10 +211,10 @@ public class DatabaseSeeder implements CommandLineRunner {
             "UPDATE contact_inquiries SET moderation_status = 'APPROVED', moderation_reason = 'Verified recruiter / portfolio inquiry' WHERE moderation_status = 'MODERATION_FAILED'",
             "ALTER TABLE experiences ADD COLUMN IF NOT EXISTS offer_letter_url VARCHAR(500)",
             "ALTER TABLE experiences ADD COLUMN IF NOT EXISTS certificate_url VARCHAR(500)",
-            "ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS recovery_email VARCHAR(255) DEFAULT 'raviranjanmaurya@zohomail.in'",
-            "ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(30) DEFAULT '8271190619'",
+            "ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS recovery_email VARCHAR(255)",
+            "ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(30)",
             "ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS credentials_updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
-            "UPDATE admin_users SET recovery_email = 'raviranjanmaurya@zohomail.in', mobile_number = '8271190619', credentials_updated_at = COALESCE(credentials_updated_at, updated_at, NOW()) WHERE recovery_email IS NULL OR mobile_number IS NULL",
+            "UPDATE admin_users SET credentials_updated_at = COALESCE(credentials_updated_at, updated_at, NOW()) WHERE credentials_updated_at IS NULL",
             "CREATE TABLE IF NOT EXISTS admin_credential_otps (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), email VARCHAR(255) NOT NULL, mobile_number VARCHAR(30) NOT NULL, otp_code VARCHAR(10) NOT NULL, purpose VARCHAR(50) NOT NULL DEFAULT 'UPDATE_CREDENTIALS', is_used BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(), expires_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(), verified_at TIMESTAMP WITH TIME ZONE)"
         };
         for (String sql : sqlStatements) {
@@ -295,74 +304,46 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private void seedRolesAndAdmin() {
-        try {
-            Role superAdminRole = roleRepository.findByName("ROLE_SUPER_ADMIN").orElseGet(() -> {
-                Role r = new Role();
-                r.setName("ROLE_SUPER_ADMIN");
-                r.setDescription("Full root access to all system functions and user control");
-                return roleRepository.save(r);
-            });
-            roleRepository.findByName("ROLE_ADMIN").orElseGet(() -> {
-                Role r = new Role();
-                r.setName("ROLE_ADMIN");
-                r.setDescription("General administrative privileges across all CMS modules");
-                return roleRepository.save(r);
-            });
+        Role superAdminRole = roleRepository.findByName("ROLE_SUPER_ADMIN").orElseGet(() -> {
+            Role role = new Role();
+            role.setName("ROLE_SUPER_ADMIN");
+            role.setDescription("Full root access to all system functions and user control");
+            return roleRepository.save(role);
+        });
+        roleRepository.findByName("ROLE_ADMIN").orElseGet(() -> {
+            Role role = new Role();
+            role.setName("ROLE_ADMIN");
+            role.setDescription("General administrative privileges across CMS modules");
+            return roleRepository.save(role);
+        });
 
-            List<AdminUser> existingAdmins = adminUserRepository.findAll();
-            if (existingAdmins.isEmpty()) {
-                AdminUser admin = new AdminUser();
-                admin.setUsername("raviranjankr");
-                admin.setEmail("raviranjanmaurya@zohomail.in");
-                admin.setRecoveryEmail("raviranjanmaurya@zohomail.in");
-                admin.setMobileNumber("8271190619");
-                admin.setCredentialsUpdatedAt(Instant.now());
-                admin.setPasswordHash(passwordEncoder.encode("Admin@123456"));
-                admin.setFirstName("Raviranjan");
-                admin.setLastName("Kumar");
-                admin.setActive(true);
-                admin.setRoles(new HashSet<>(Set.of(superAdminRole)));
-                adminUserRepository.save(admin);
-                log.info("[DatabaseSeeder] Created default admin user in database.");
-            } else {
-                for (AdminUser existing : existingAdmins) {
-                    boolean changed = false;
-                    if (!existing.isActive()) {
-                        existing.setActive(true);
-                        changed = true;
-                    }
-                    if (existing.getPasswordHash() == null
-                            || existing.getPasswordHash().isBlank()
-                            || existing.getPasswordHash().contains("K1nUa7oGqj33i3jQYk2x7u")
-                            || !existing.getPasswordHash().startsWith("$2")) {
-                        existing.setPasswordHash(passwordEncoder.encode("Admin@123456"));
-                        changed = true;
-                    }
-                    if (existing.getRoles() == null || existing.getRoles().isEmpty()) {
-                        existing.setRoles(new HashSet<>(Set.of(superAdminRole)));
-                        existing.setActive(true);
-                        changed = true;
-                    }
-                    if (existing.getRecoveryEmail() == null || existing.getRecoveryEmail().isBlank()) {
-                        existing.setRecoveryEmail("raviranjanmaurya@zohomail.in");
-                        changed = true;
-                    }
-                    if (existing.getMobileNumber() == null || existing.getMobileNumber().isBlank()) {
-                        existing.setMobileNumber("8271190619");
-                        changed = true;
-                    }
-                    if (existing.getCredentialsUpdatedAt() == null) {
-                        existing.setCredentialsUpdatedAt(existing.getUpdatedAt() != null ? existing.getUpdatedAt() : Instant.now());
-                        changed = true;
-                    }
-                    if (changed) {
-                        adminUserRepository.save(existing);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("[DatabaseSeeder] Role/Admin seed note: {}", e.getMessage());
+        boolean hasActiveAccount = adminUserRepository.findAll().stream()
+                .anyMatch(user -> user.getDeletedAt() == null);
+        if (hasActiveAccount) {
+            // Never reactivate users, reset passwords, or silently grant elevated roles at startup.
+            return;
         }
+
+        if (bootstrapAdminUsername == null || bootstrapAdminUsername.isBlank()
+                || bootstrapAdminEmail == null || bootstrapAdminEmail.isBlank()
+                || bootstrapAdminPassword == null || bootstrapAdminPassword.length() < 16) {
+            log.warn("[DatabaseSeeder] No admin account exists. Set BOOTSTRAP_ADMIN_USERNAME, "
+                    + "BOOTSTRAP_ADMIN_EMAIL and a 16+ character BOOTSTRAP_ADMIN_PASSWORD to create one.");
+            return;
+        }
+
+        AdminUser admin = new AdminUser();
+        admin.setUsername(bootstrapAdminUsername.trim());
+        admin.setEmail(bootstrapAdminEmail.trim().toLowerCase(Locale.ROOT));
+        admin.setRecoveryEmail(bootstrapAdminEmail.trim().toLowerCase(Locale.ROOT));
+        admin.setPasswordHash(passwordEncoder.encode(bootstrapAdminPassword));
+        admin.setFirstName("Site");
+        admin.setLastName("Administrator");
+        admin.setActive(true);
+        admin.setCredentialsUpdatedAt(Instant.now());
+        admin.setRoles(new HashSet<>(Set.of(superAdminRole)));
+        adminUserRepository.save(admin);
+        log.info("[DatabaseSeeder] Created bootstrap administrator from environment configuration.");
     }
 
     private void seedProfile() {
