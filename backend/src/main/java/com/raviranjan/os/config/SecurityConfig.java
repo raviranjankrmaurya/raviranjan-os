@@ -5,6 +5,7 @@ import com.raviranjan.os.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -15,7 +16,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -23,6 +23,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -30,12 +31,7 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    /** Kill-switch: set APP_SECURITY_ENFORCE_ADMIN_AUTH=false only while debugging a login problem. */
-    @Value("${app.security.enforce-admin-auth:true}")
-    private boolean enforceAdminAuth;
-
-    /** Comma-separated list of allowed browser origins, e.g. https://oneaios.vercel.app. "*" = any origin. */
-    @Value("${app.cors.allowed-origins:*}")
+    @Value("${app.security.cors.allowed-origins:http://localhost:3000,http://localhost:8080}")
     private String corsAllowedOrigins;
 
     private final CustomUserDetailsService userDetailsService;
@@ -72,67 +68,46 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> {
-                // Public & static endpoints
                 auth.requestMatchers(
-                    "/",
-                    "/index.html",
-                    "/admin",
-                    "/admin_cms.html",
-                    "/*.js",
-                    "/*.css",
-                    "/api",
-                    "/error",
-                    "/favicon.ico",
+                    "/", "/index.html", "/admin", "/admin_cms.html",
+                    "/*.js", "/*.css", "/api", "/error", "/favicon.ico",
                     "/api/v1/auth/**",
-                    "/api/projects/**",
-                    "/api/skills/**",
-                    "/api/articles/**",
-                    "/api/research/**",
-                    "/api/lab/**",
-                    "/api/experiences/**",
-                    "/api/education/**",
-                    "/api/achievements/**",
-                    "/api/certifications/**",
-                    "/api/stories/**",
-                    "/api/activity/**",
-                    "/api/dsa/**",
-                    "/api/profile/**",
-                    "/api/contact/**",
-                    "/v3/api-docs/**",
-                    "/swagger-ui/**",
-                    "/swagger-ui.html",
-                    "/actuator/health",
-                    "/api/settings/**",
-                    "/api/analytics/**",
-                    "/api/ai/**",
+                    "/api/projects/**", "/api/skills/**", "/api/articles/**",
+                    "/api/research/**", "/api/lab/**", "/api/experiences/**",
+                    "/api/education/**", "/api/achievements/**",
+                    "/api/certifications/**", "/api/stories/**",
+                    "/api/activity/**", "/api/dsa/**", "/api/profile/**",
+                    "/api/contact/**", "/v3/api-docs/**", "/swagger-ui/**",
+                    "/swagger-ui.html", "/actuator/health",
+                    "/api/settings/**", "/api/analytics/**", "/api/ai/**",
                     "/api/integrations/webhook/**"
                 ).permitAll();
-                // Admin API: a valid admin JWT is REQUIRED (it used to be permitAll)
-                if (enforceAdminAuth) {
-                    auth.requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN");
-                } else {
-                    auth.requestMatchers("/api/admin/**").permitAll();
-                }
-                auth.anyRequest().permitAll();
+
+                auth.requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN");
+                auth.anyRequest().authenticated();
             });
 
         http.authenticationProvider(authenticationProvider());
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-
         return http.build();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origins = Arrays.stream(corsAllowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        if (origins.isEmpty() || origins.contains("*")) {
+            throw new IllegalStateException("CORS_ALLOWED_ORIGINS must contain explicit origins; wildcard CORS is disabled.");
+        }
+
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> origins = java.util.Arrays.stream(corsAllowedOrigins.split(","))
-                .map(String::trim).filter(o -> !o.isEmpty()).toList();
-        boolean wildcard = origins.isEmpty() || origins.contains("*");
-        configuration.setAllowedOriginPatterns(wildcard ? List.of("*") : origins);
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));
-        // Auth uses a Bearer header, not cookies, so credentials are only needed for an explicit origin list.
-        configuration.setAllowCredentials(!wildcard);
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Admin-Token", "X-Requested-With"));
+        configuration.setAllowCredentials(false);
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
