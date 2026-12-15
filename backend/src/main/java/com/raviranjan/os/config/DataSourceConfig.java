@@ -80,6 +80,11 @@ public class DataSourceConfig {
             }
         }
 
+        if (!allowLocalFallback && externalCandidate.isEmpty()) {
+            throw new IllegalStateException(
+                    "A non-local PostgreSQL URL must be configured in production; refusing the development database fallback.");
+        }
+
         String rawUrl = !externalCandidate.isEmpty()
                 ? externalCandidate
                 : DEFAULT_FALLBACK_URL;
