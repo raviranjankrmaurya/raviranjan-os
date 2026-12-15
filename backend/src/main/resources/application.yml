@@ -47,6 +47,11 @@ spring:
     type: simple
 
 app:
+  seed:
+    demo-content: ${SEED_DEMO_CONTENT:false}
+  integrations:
+    startup-sync:
+      enabled: ${STARTUP_SYNC_ENABLED:false}
   bootstrap:
     admin:
       username: ${BOOTSTRAP_ADMIN_USERNAME:}
