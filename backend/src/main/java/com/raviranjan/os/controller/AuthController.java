@@ -9,6 +9,7 @@ import com.raviranjan.os.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -54,10 +55,10 @@ public class AuthController {
             data.put("id", userPrincipal.getId());
             data.put("username", userPrincipal.getUsername());
             data.put("email", userPrincipal.getEmail());
-            data.put("role", "SUPER_ADMIN");
+            data.put("roles", authentication.getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList());
         } else {
             data.put("username", authentication.getName());
-            data.put("role", "SUPER_ADMIN");
+            data.put("roles", authentication.getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList());
         }
         return ResponseEntity.ok(ApiResponse.success(data));
     }
@@ -71,23 +72,15 @@ public class AuthController {
     @PostMapping("/request-otp")
     @Operation(summary = "Generate and store a 6-digit OTP in Neon DB after verifying admin email & mobile number")
     public ResponseEntity<ApiResponse<Map<String, Object>>> requestOtp(@RequestBody Map<String, String> body) {
-        String email = body.getOrDefault("email", "");
-        String mobileNumber = body.getOrDefault("mobileNumber", "");
-        String purpose = body.getOrDefault("purpose", "UPDATE_CREDENTIALS");
-        Map<String, Object> result = authService.requestCredentialOtp(email, mobileNumber, purpose);
-        return ResponseEntity.ok(ApiResponse.success("OTP generated and saved in Neon DB", result));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error("OTP recovery is disabled until a verified email/SMS delivery provider is configured."));
     }
 
     @PostMapping("/reset-credentials")
     @Operation(summary = "Verify database OTP and update admin username and password in Neon DB")
     public ResponseEntity<ApiResponse<Map<String, Object>>> resetCredentialsWithOtp(@RequestBody Map<String, String> body) {
-        String email = body.getOrDefault("email", "");
-        String mobileNumber = body.getOrDefault("mobileNumber", "");
-        String otpCode = body.getOrDefault("otpCode", "");
-        String newUsername = body.getOrDefault("newUsername", "");
-        String newPassword = body.getOrDefault("newPassword", "");
-        Map<String, Object> result = authService.verifyOtpAndUpdateCredentials(email, mobileNumber, otpCode, newUsername, newPassword);
-        return ResponseEntity.ok(ApiResponse.success("Admin username and password updated in Neon DB", result));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error("OTP recovery is disabled until a verified email/SMS delivery provider is configured."));
     }
 
     @PostMapping("/change-password")
@@ -96,18 +89,9 @@ public class AuthController {
             @Valid @RequestBody PasswordChangeRequest request,
             Principal principal
     ) {
-        if (request.getOtpCode() != null && !request.getOtpCode().isBlank()) {
-            Map<String, Object> result = authService.verifyOtpAndUpdateCredentials(
-                    request.getEmail(),
-                    request.getMobileNumber(),
-                    request.getOtpCode(),
-                    request.getNewUsername(),
-                    request.getNewPassword()
-            );
-            return ResponseEntity.ok(ApiResponse.success("Admin credentials updated in Neon DB", result));
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Unauthorized"));
         }
-        String name = principal != null ? principal.getName() : "raviranjan";
-        authService.changePassword(name, request);
+        authService.changePassword(principal.getName(), request);
         return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata()));
-    }
-}
+    }}
