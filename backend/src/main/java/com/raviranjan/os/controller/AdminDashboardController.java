@@ -315,7 +315,7 @@ public class AdminDashboardController {
         map.put("availabilityCardTitle", "Open to Opportunities");
         map.put("availabilityCardSubtitle", "Internships & full-time software developer roles");
         map.put("curlCommand", "curl -s https://raviranjan.dev/api/v1/profile | jq");
-        map.put("aiPromptsJson", "[\\"What projects has Raviranjan built?\\",\\"Explain RakshaGrid.\\",\\"What technologies does he use?\\",\\"What AI projects has he worked on?\\"]");
+        map.put("aiPromptsJson", "[\"What projects has Raviranjan built?\",\"Explain RakshaGrid.\",\"What technologies does he use?\",\"What AI projects has he worked on?\"]");
         map.put("contactHeading", "Let's Connect");
         map.put("contactDescription", "I am actively open to software developer opportunities, internships, and collaborative engineering projects. Whether you want to discuss systems architecture, AI agent applications, or review my code, feel free to reach out.");
         map.put("contactEmail", "admin@raviranjan.dev");
