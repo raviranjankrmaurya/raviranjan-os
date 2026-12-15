@@ -134,7 +134,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         String pathOnly = targetPath.contains("?") ? targetPath.substring(0, targetPath.indexOf('?')) : targetPath;
         if (!pathOnly.startsWith("/api/admin/") || pathOnly.contains("..")
-                || pathOnly.contains("//") || pathOnly.contains("\\\\")
+                || pathOnly.contains("//") || pathOnly.contains("\\")
                 || pathOnly.toLowerCase(java.util.Locale.ROOT).contains("%2f")) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Tunnel target is not allowed");
             return;
