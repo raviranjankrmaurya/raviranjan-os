@@ -54,7 +54,7 @@ class PublicAiControllerTest {
                 "sess-999"
         );
 
-        when(aiService.ask(any(AiChatRequest.class), any())).thenReturn(mockResponse);
+        when(aiService.ask(any(AiChatRequest.class), any(), any())).thenReturn(mockResponse);
 
         mockMvc.perform(post("/api/ai/chat")
                         .contentType(MediaType.APPLICATION_JSON)
