@@ -41,7 +41,9 @@ docker compose up --build -d
 5. Add Environment Variables (from your `config.env`):
    * `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`
    * `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED`
-   * `JWT_SECRET`, `GEMINI_API_KEY`
+   * `JWT_SECRET` (fresh Base64 secret generated with `openssl rand -base64 48`), `GEMINI_API_KEY`
+   * `SPRING_PROFILES_ACTIVE=prod`, `CORS_ALLOWED_ORIGINS` (exact frontend origins), and `HIBERNATE_DDL_AUTO=validate`
+   * First boot only: `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, and a 16+ character `BOOTSTRAP_ADMIN_PASSWORD`; remove these after account creation.
    * `GITHUB_USERNAME`, `LEETCODE_USERNAME`, `GFG_USERNAME`
 6. Click **Create Web Service**. Your entire portfolio, admin CMS, and APIs will be live at `https://<your-service>.onrender.com`.
 
