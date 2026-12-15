@@ -75,7 +75,9 @@ public class NotificationController {
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "Connect to live Admin Server-Sent Events (SSE) notification stream")
-    public SseEmitter subscribeToAdminStream() {
-        return adminSseRegistry.register();
+    public ResponseEntity<SseEmitter> subscribeToAdminStream() {
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .body(adminSseRegistry.register());
     }
 }
