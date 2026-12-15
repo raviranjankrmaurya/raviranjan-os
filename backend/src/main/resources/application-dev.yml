@@ -4,3 +4,7 @@ spring:
       ddl-auto: update
   flyway:
     enabled: false
+
+app:
+  database:
+    allow-local-fallback: true
