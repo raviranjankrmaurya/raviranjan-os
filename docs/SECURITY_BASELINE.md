@@ -15,6 +15,8 @@ This branch hardens the existing single-owner application before multi-user regi
 - Password changes require the current password and a 12-character minimum new password. The OTP reset endpoints return HTTP 410 until a real verified email/SMS delivery integration is implemented.
 - CORS now requires an explicit origin allowlist; wildcard origins are rejected.
 - Production database startup fails fast if the configured PostgreSQL database is unreachable; silent local-database fallback is development-only.
+- Demo content seeding and startup integration sync are opt-in outside development; the local dev profile retains demo fixtures.
+- New site settings default to private, and the public endpoint returns only rows explicitly marked public.
 - The public settings endpoint now returns only settings marked public; the full settings list remains behind the admin route.
 - Schema auto-update is isolated to the `dev` profile. The base profile validates the existing schema.
 
