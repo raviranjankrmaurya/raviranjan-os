@@ -9,7 +9,7 @@ This branch hardens the existing single-owner application before multi-user regi
 - JWT subject lookup fails closed. A missing, deleted, inactive, or unknown account does not fall back to the first administrator.
 - Admin routes always require an administrator role. The old authentication kill-switch has been removed.
 - Unmatched backend routes require authentication. Public content endpoints are exposed as GET-only; public contact, AI chat, and GitHub webhook operations are explicit POST routes.
-- The legacy GET tunnel is restricted to authenticated administrator requests and `/api/admin/**` targets, with method, path, chunk, and payload bounds.
+- The legacy GET tunnel is restricted to authenticated administrator requests and `/api/admin/**` targets, with method/path allowlists, bounded payloads, and a capped number of incomplete chunks.
 - Startup no longer creates a known default administrator, resets existing passwords, reactivates disabled accounts, or silently grants administrator roles.
 - First-run administrator creation uses explicit environment variables. Existing accounts with the known default credential are disabled.
 - Password changes require the current password and a 12-character minimum new password. The OTP reset endpoints return HTTP 410 until a real verified email/SMS delivery integration is implemented.
