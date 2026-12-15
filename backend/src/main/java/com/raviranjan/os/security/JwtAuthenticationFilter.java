@@ -100,7 +100,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
             if (tunnelChunks.size() >= 128 && !tunnelChunks.containsKey(chunkId)) {
-                response.sendError(HttpServletResponse.SC_TOO_MANY_REQUESTS, "Tunnel is busy");
+                response.sendError(429, "Tunnel is busy");
                 return;
             }
             String[] arr = tunnelChunks.computeIfAbsent(chunkId, k -> new String[total]);
