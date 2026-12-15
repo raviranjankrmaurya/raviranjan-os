@@ -29,6 +29,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -218,6 +219,7 @@ public class PublicActivityController {
 
     @PostMapping("/api/activity/sync")
     @Operation(summary = "Trigger immediate platform sync to pull latest data into Neon DB")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> triggerExternalSync() {
         int ghCount = 0;
         int lcCount = 0;
