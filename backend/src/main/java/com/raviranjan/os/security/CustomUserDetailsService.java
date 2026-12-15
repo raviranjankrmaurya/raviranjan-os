@@ -22,32 +22,19 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String usernameOrEmail) throws UsernameNotFoundException {
         AdminUser user = adminUserRepository.findByUsernameAndDeletedAtIsNull(usernameOrEmail)
                 .or(() -> adminUserRepository.findByEmailAndDeletedAtIsNull(usernameOrEmail))
-                .orElseGet(() -> adminUserRepository.findAll().stream()
-                        .filter(u -> u.getDeletedAt() == null &&
-                                (usernameOrEmail.equalsIgnoreCase(u.getUsername()) ||
-                                 usernameOrEmail.equalsIgnoreCase(u.getEmail()) ||
-                                 usernameOrEmail.equalsIgnoreCase(u.getRecoveryEmail())))
-                        .findFirst()
-                        .orElseThrow(() -> new UsernameNotFoundException("User not found: " + usernameOrEmail)));
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
+        if (!user.isActive()) {
+            throw new UsernameNotFoundException("User is inactive");
+        }
         return UserPrincipal.create(user);
     }
 
-    public UserDetails loadUserById(UUID id) {
+    public UserDetails loadUserById(UUID id) throws UsernameNotFoundException {
         AdminUser user = adminUserRepository.findById(id)
-                .orElseGet(() -> adminUserRepository.findAll().stream()
-                        .filter(u -> u.getDeletedAt() == null)
-                        .findFirst()
-                        .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + id)));
+                .filter(candidate -> candidate.getDeletedAt() == null && candidate.isActive())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found or inactive"));
 
-        return UserPrincipal.create(user);
-    }
-
-    public UserDetails loadPrimaryAdmin() {
-        AdminUser user = adminUserRepository.findAll().stream()
-                .filter(u -> u.getDeletedAt() == null)
-                .findFirst()
-                .orElseThrow(() -> new UsernameNotFoundException("No active admin user found"));
         return UserPrincipal.create(user);
     }
 }
