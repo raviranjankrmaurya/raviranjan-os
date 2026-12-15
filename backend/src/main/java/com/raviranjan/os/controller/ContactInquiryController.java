@@ -19,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -111,6 +112,7 @@ public class ContactInquiryController {
 
     @GetMapping("/api/admin/inquiries")
     @Operation(summary = "List inquiries with full Contact Intelligence & AI Moderation metadata (Admin)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<PageResponse<ContactInquiryResponse>>> getInquiries(
             @RequestParam(required = false) InquiryStatus status,
             @RequestParam(defaultValue = AppConstants.DEFAULT_PAGE_NUMBER) int page,
@@ -122,12 +124,14 @@ public class ContactInquiryController {
 
     @GetMapping("/api/admin/inquiries/{id}")
     @Operation(summary = "Get inquiry by ID with full moderation metadata (Admin)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<ContactInquiryResponse>> getInquiryById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(inquiryService.getInquiryById(id)));
     }
 
     @RequestMapping(value = "/api/admin/inquiries/{id}", method = {RequestMethod.PUT, RequestMethod.POST})
     @Operation(summary = "Update inquiry triage or moderation status (Admin: Reviewed, False Positive, Confirmed Spam)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<ContactInquiryResponse>> updateInquiryStatus(
             @PathVariable UUID id,
             @RequestBody InquiryStatusUpdateRequest request
@@ -137,6 +141,7 @@ public class ContactInquiryController {
 
     @DeleteMapping("/api/admin/inquiries/{id}")
     @Operation(summary = "Delete an inquiry record and purge its orphaned notification (Admin)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteInquiry(@PathVariable UUID id) {
         inquiryService.deleteInquiry(id);
         return ResponseEntity.ok(ApiResponse.success("Inquiry and associated notification successfully deleted", null));
@@ -144,6 +149,7 @@ public class ContactInquiryController {
 
     @PostMapping("/api/admin/inquiries/retention-cleanup")
     @Operation(summary = "Execute Privacy Retention Cleanup on IP & User-Agent metadata (Admin)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runRetentionCleanup(
             @RequestParam(defaultValue = "90") int retentionDays
     ) {
