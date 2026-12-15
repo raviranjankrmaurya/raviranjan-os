@@ -53,9 +53,14 @@ docker compose up --build -d
 4. Push this repository to your Hugging Face Space git remote or connect your GitHub repo.
 5. Hugging Face builds the root `Dockerfile` and runs it on port 7860 with 16 GB RAM!
 
-## 3. Default Credentials & Stealth Admin Access
+## 3. Secure Administrator Bootstrap
 
-* **Secret Shortcut Trigger**: Press **`Ctrl + Shift + A`** anywhere on the public website (or tap top-left 'R' logo 3 times on mobile).
-* **Default Username**: `raviranjankr` (or `raviranjan`)
-* **Default Password**: `Admin@123456`
-* **Assigned Role**: `ROLE_SUPER_ADMIN`
+No default administrator credentials are shipped. On the first startup only, configure these environment variables in your private deployment settings:
+
+* `BOOTSTRAP_ADMIN_USERNAME`
+* `BOOTSTRAP_ADMIN_EMAIL`
+* `BOOTSTRAP_ADMIN_PASSWORD` (minimum 16 characters)
+
+The bootstrap account is created only when no active administrator exists. Startup never resets existing passwords, reactivates disabled accounts, or grants roles to existing users. Remove the bootstrap password from deployment settings after the first successful account creation.
+
+Generate a fresh JWT signing key with `openssl rand -base64 48` and set it as `JWT_SECRET`. Never copy a secret from this repository.
