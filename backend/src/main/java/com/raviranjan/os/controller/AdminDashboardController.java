@@ -295,8 +295,18 @@ public class AdminDashboardController {
     }
 
     @GetMapping("/api/settings")
-    @Operation(summary = "Get public site branding, homepage section layout, and settings (Public)")
+    @Operation(summary = "Get public site branding, homepage section layout, and public settings")
     public ResponseEntity<ApiResponse<Map<String, String>>> getPublicSettings() {
+        return ResponseEntity.ok(ApiResponse.success(buildSettingsMap(false)));
+    }
+
+    @GetMapping("/api/admin/settings")
+    @Operation(summary = "Get full settings for administrator management")
+    public ResponseEntity<ApiResponse<Map<String, String>>> getAdminSettings() {
+        return ResponseEntity.ok(ApiResponse.success(buildSettingsMap(true)));
+    }
+
+    private Map<String, String> buildSettingsMap(boolean includePrivate) {
         Map<String, String> map = new LinkedHashMap<>();
         map.put("siteTitle", "Raviranjan.OS — Personal Developer Platform");
         map.put("metaDescription", "Production-grade developer operating system combining portfolio, CMS, project management, and real-time external telemetry.");
@@ -305,31 +315,25 @@ public class AdminDashboardController {
         map.put("availabilityCardTitle", "Open to Opportunities");
         map.put("availabilityCardSubtitle", "Internships & full-time software developer roles");
         map.put("curlCommand", "curl -s https://raviranjan.dev/api/v1/profile | jq");
-        map.put("aiPromptsJson", "[\"What projects has Raviranjan built?\",\"Explain RakshaGrid.\",\"What technologies does he use?\",\"What AI projects has he worked on?\"]");
+        map.put("aiPromptsJson", "[\\"What projects has Raviranjan built?\\",\\"Explain RakshaGrid.\\",\\"What technologies does he use?\\",\\"What AI projects has he worked on?\\"]");
         map.put("contactHeading", "Let's Connect");
         map.put("contactDescription", "I am actively open to software developer opportunities, internships, and collaborative engineering projects. Whether you want to discuss systems architecture, AI agent applications, or review my code, feel free to reach out.");
         map.put("contactEmail", "admin@raviranjan.dev");
-        map.put("contactPhone", "+91-9999999999");
         map.put("updatedDateText", "Updated: Oct 2026");
         map.put("fontPreset", "geist");
         map.put("heroAnimatedTexts", "Building AI-native software.|Scalable Java & Spring systems.|Production RAG & AI agents.|Full-stack cloud engineering.");
         map.put("heroRoleTexts", "Full-Stack & AI Engineer|Java 21 & Spring Architect|AI & RAG Builder|Cloud Systems Engineer");
 
-        for (SiteSetting s : settingRepository.findAll()) {
-            String k = s.getSettingKey();
-            String v = s.getSettingValue();
-            if (k == null || v == null) continue;
-            map.put(k, v);
-            if ("SITE_TITLE".equalsIgnoreCase(k)) map.put("siteTitle", v);
-            if ("SITE_DESCRIPTION".equalsIgnoreCase(k)) map.put("metaDescription", v);
+        List<SiteSetting> settings = includePrivate ? settingRepository.findAll() : settingRepository.findByIsPublicTrue();
+        for (SiteSetting setting : settings) {
+            String key = setting.getSettingKey();
+            String value = setting.getSettingValue();
+            if (key == null || value == null) continue;
+            map.put(key, value);
+            if ("SITE_TITLE".equalsIgnoreCase(key)) map.put("siteTitle", value);
+            if ("SITE_DESCRIPTION".equalsIgnoreCase(key)) map.put("metaDescription", value);
         }
-        return ResponseEntity.ok(ApiResponse.success(map));
-    }
-
-    @GetMapping("/api/admin/settings")
-    @Operation(summary = "Get full settings for admin management")
-    public ResponseEntity<ApiResponse<Map<String, String>>> getAdminSettings() {
-        return getPublicSettings();
+        return map;
     }
 
     @RequestMapping(value = "/api/admin/settings", method = {RequestMethod.PUT, RequestMethod.POST})
