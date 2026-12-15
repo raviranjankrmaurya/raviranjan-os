@@ -14,7 +14,7 @@ This branch hardens the existing single-owner application before multi-user regi
 - First-run administrator creation uses explicit environment variables. Existing accounts with the known default credential are disabled.
 - Password changes require the current password and a 12-character minimum new password. The OTP reset endpoints return HTTP 410 until a real verified email/SMS delivery integration is implemented.
 - CORS now requires an explicit origin allowlist; wildcard origins are rejected.
-- Production database startup fails fast if the configured PostgreSQL database is unreachable; silent local-database fallback is development-only.
+- Production database startup requires an explicitly configured non-local PostgreSQL URL and fails fast if it is missing or unreachable; silent local-database fallback is development-only.
 - Demo content seeding and startup integration sync are opt-in outside development; the local dev profile retains demo fixtures.
 - New site settings default to private, and the public endpoint returns only rows explicitly marked public.
 - The public settings endpoint now returns only settings marked public; the full settings list remains behind the admin route.
