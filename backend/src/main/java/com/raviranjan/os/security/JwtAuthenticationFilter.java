@@ -55,7 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final UserDetails userDetails;
             try {
                 userDetails = customUserDetailsService.loadUserById(UUID.fromString(tokenProvider.getUserIdFromJWT(jwt)));
-            } catch (IllegalArgumentException | org.springframework.security.core.userdetails.UsernameNotFoundException ex) {
+            } catch (RuntimeException ex) {
                 SecurityContextHolder.clearContext();
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication identity is no longer valid");
                 return;
@@ -97,6 +97,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (chunkId != null && !chunkId.isBlank() && total > 1) {
             if (!chunkId.matches("[A-Za-z0-9_-]{1,80}") || total > 128 || idx < 0 || idx >= total || bPart.length() > 1800) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid tunnel chunk");
+                return;
+            }
+            if (tunnelChunks.size() >= 128 && !tunnelChunks.containsKey(chunkId)) {
+                response.sendError(HttpServletResponse.SC_TOO_MANY_REQUESTS, "Tunnel is busy");
                 return;
             }
             String[] arr = tunnelChunks.computeIfAbsent(chunkId, k -> new String[total]);
