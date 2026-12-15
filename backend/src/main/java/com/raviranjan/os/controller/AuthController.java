@@ -65,8 +65,11 @@ public class AuthController {
 
     @GetMapping("/credential-metadata")
     @Operation(summary = "Get admin credential update timestamp and verification metadata from Neon DB")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getCredentialMetadata() {
-        return ResponseEntity.ok(ApiResponse.success(authService.getCredentialMetadata()));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getCredentialMetadata(Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Unauthorized"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(authService.getCredentialMetadata(principal.getName())));
     }
 
     @PostMapping("/request-otp")
@@ -93,6 +96,6 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Unauthorized"));
         }
         authService.changePassword(principal.getName(), request);
-        return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata()));
+        return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata(principal.getName())));
     }
 }
