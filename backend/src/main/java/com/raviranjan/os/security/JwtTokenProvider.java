@@ -24,36 +24,28 @@ public class JwtTokenProvider {
     private final long refreshExpirationMs;
 
     public JwtTokenProvider(
-            @Value("${app.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
+            @Value("${app.jwt.secret:}") String secret,
             @Value("${app.jwt.expiration-ms:86400000}") long jwtExpirationMs,
-            @Value("${app.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs,
-            @Value("${app.security.require-custom-jwt-secret:false}") boolean requireCustomSecret
+            @Value("${app.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs
     ) {
-        // The default below is committed in a public repository, so anybody can forge admin tokens while it is in use.
-        if ("404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970".equals(secret)) {
-            String message = "SECURITY: app.jwt.secret is the publicly known default value. Set the JWT_SECRET environment "
-                    + "variable to a long random string (e.g. `openssl rand -base64 48`).";
-            if (requireCustomSecret) {
-                throw new IllegalStateException(message);
-            }
-            log.error(message);
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured; refusing to start with an insecure default.");
         }
-        byte[] keyBytes;
+
+        final byte[] keyBytes;
         try {
             keyBytes = Decoders.BASE64.decode(secret);
-            if (keyBytes.length < 32) {
-                keyBytes = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }
-        } catch (Exception e) {
-            try {
-                keyBytes = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } catch (Exception ex) {
-                keyBytes = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            }
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException("JWT_SECRET must be valid Base64 encoding of at least 32 random bytes.", ex);
         }
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET must decode to at least 32 random bytes.");
+        }
+
         this.key = Keys.hmacShaKeyFor(keyBytes);
+        if (jwtExpirationMs <= 0 || refreshExpirationMs <= 0) {
+            throw new IllegalStateException("JWT access and refresh token lifetimes must be positive.");
+        }
         this.jwtExpirationMs = jwtExpirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
     }
@@ -108,17 +100,9 @@ public class JwtTokenProvider {
         try {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(authToken);
             return true;
-        } catch (MalformedJwtException ex) {
-            log.error("Invalid JWT token format: {}", ex.getMessage());
-        } catch (ExpiredJwtException ex) {
-            log.error("Expired JWT token: {}", ex.getMessage());
-        } catch (UnsupportedJwtException ex) {
-            log.error("Unsupported JWT token: {}", ex.getMessage());
-        } catch (IllegalArgumentException ex) {
-            log.error("JWT claims string is empty: {}", ex.getMessage());
-        } catch (SecurityException ex) {
-            log.error("Invalid JWT signature: {}", ex.getMessage());
+        } catch (JwtException | IllegalArgumentException ex) {
+            log.debug("JWT validation failed: {}", ex.getClass().getSimpleName());
+            return false;
         }
-        return false;
     }
 }
