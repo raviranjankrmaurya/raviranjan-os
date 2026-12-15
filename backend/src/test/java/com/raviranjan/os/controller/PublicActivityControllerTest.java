@@ -4,6 +4,7 @@ import com.raviranjan.os.common.PageResponse;
 import com.raviranjan.os.domain.enums.ActivityType;
 import com.raviranjan.os.dto.integration.DeveloperActivityDto;
 import com.raviranjan.os.integration.github.GitHubProvider;
+import com.raviranjan.os.integration.gfg.GfgProvider;
 import com.raviranjan.os.integration.leetcode.LeetCodeProvider;
 import com.raviranjan.os.realtime.SseEmitterRegistry;
 import com.raviranjan.os.repository.DeveloperActivityRepository;
@@ -64,6 +65,8 @@ class PublicActivityControllerTest {
     private GitHubProvider gitHubProvider;
     @MockBean
     private LeetCodeProvider leetCodeProvider;
+    @MockBean
+    private GfgProvider gfgProvider;
     @MockBean
     private JwtTokenProvider jwtTokenProvider;
     @MockBean
