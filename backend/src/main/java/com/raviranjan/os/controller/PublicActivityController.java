@@ -244,7 +244,9 @@ public class PublicActivityController {
 
     @GetMapping(value = "/api/activity/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "Subscribe to Server-Sent Events (SSE) for live developer activity updates")
-    public SseEmitter subscribeToActivityStream() {
-        return sseEmitterRegistry.register();
+    public ResponseEntity<SseEmitter> subscribeToActivityStream() {
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .body(sseEmitterRegistry.register());
     }
 }
