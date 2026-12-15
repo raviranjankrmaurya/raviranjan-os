@@ -341,9 +341,15 @@ public class DatabaseSeeder implements CommandLineRunner {
             }
         }
 
-        boolean hasActiveAccount = adminUserRepository.findAll().stream()
-                .anyMatch(user -> user.getDeletedAt() == null && user.isActive());
-        if (hasActiveAccount) {
+        boolean hasActiveAdministrator = adminUserRepository.findAll().stream()
+                .filter(user -> user.getDeletedAt() == null && user.isActive() && user.getRoles() != null)
+                .anyMatch(user -> user.getRoles().stream().anyMatch(role -> {
+                    if (role == null || role.getName() == null) return false;
+                    String roleName = role.getName().trim().toUpperCase(Locale.ROOT);
+                    return "ADMIN".equals(roleName) || "ROLE_ADMIN".equals(roleName)
+                            || "SUPER_ADMIN".equals(roleName) || "ROLE_SUPER_ADMIN".equals(roleName);
+                }));
+        if (hasActiveAdministrator) {
             // Never reactivate users, reset passwords, or silently grant elevated roles at startup.
             return;
         }
