@@ -68,19 +68,29 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> {
+                auth.requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh").permitAll();
+                auth.requestMatchers("/api/v1/auth/request-otp", "/api/v1/auth/reset-credentials",
+                        "/api/v1/auth/change-password", "/api/v1/auth/credential-metadata")
+                        .hasAnyRole("SUPER_ADMIN", "ADMIN");
+                auth.requestMatchers("/api/v1/auth/**").authenticated();
+
                 auth.requestMatchers(
                     "/", "/index.html", "/admin", "/admin_cms.html",
-                    "/*.js", "/*.css", "/api", "/error", "/favicon.ico",
-                    "/api/v1/auth/**",
+                    "/*.js", "/*.css", "/api", "/error", "/favicon.ico"
+                ).permitAll();
+
+                auth.requestMatchers(org.springframework.http.HttpMethod.GET,
                     "/api/projects/**", "/api/skills/**", "/api/articles/**",
                     "/api/research/**", "/api/lab/**", "/api/experiences/**",
                     "/api/education/**", "/api/achievements/**",
                     "/api/certifications/**", "/api/stories/**",
                     "/api/activity/**", "/api/dsa/**", "/api/profile/**",
-                    "/api/contact/**", "/v3/api-docs/**", "/swagger-ui/**",
-                    "/swagger-ui.html", "/actuator/health",
-                    "/api/settings/**", "/api/analytics/**", "/api/ai/**",
-                    "/api/integrations/webhook/**"
+                    "/api/settings/**", "/v3/api-docs/**", "/swagger-ui/**",
+                    "/swagger-ui.html", "/actuator/health"
+                ).permitAll();
+                auth.requestMatchers(org.springframework.http.HttpMethod.POST,
+                    "/api/contact", "/api/ai/chat", "/api/ai/ask",
+                    "/api/integrations/webhook/github"
                 ).permitAll();
 
                 auth.requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN");
