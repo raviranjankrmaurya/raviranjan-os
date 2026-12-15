@@ -96,6 +96,7 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Unauthorized"));
         }
         authService.changePassword(principal.getName(), request);
-        return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata(principal.getName())));
+        String metadataUsername = request.getNewUsername() != null && !request.getNewUsername().isBlank() ? request.getNewUsername().trim() : principal.getName();
+        return ResponseEntity.ok(ApiResponse.success("Password updated successfully", authService.getCredentialMetadata(metadataUsername)));
     }
 }
