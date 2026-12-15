@@ -17,10 +17,10 @@ public class AdminUser extends BaseEntity {
     private String email;
 
     @Column(name = "recovery_email", length = 255)
-    private String recoveryEmail = "raviranjanmaurya@zohomail.in";
+    private String recoveryEmail;
 
     @Column(name = "mobile_number", length = 30)
-    private String mobileNumber = "8271190619";
+    private String mobileNumber;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
